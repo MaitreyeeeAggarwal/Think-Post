@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PostCraft AI</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="panel-container">
+        <div class="panel-header">
+            <h1>PostCraft AI</h1>
+            <p class="panel-subtitle">Transform content into editable designs</p>
+        </div>
+
+        <div class="panel-content">
+            <div class="form-section">
+                <label for="content-input" class="form-label">Paste Your Content</label>
+                <textarea 
+                    id="content-input" 
+                    class="form-textarea"
+                    placeholder="Paste your rough content here..."
+                    rows="6"
+                ></textarea>
+            </div>
+
+            <div class="form-section">
+                <label for="platform-select" class="form-label">Platform</label>
+                <select id="platform-select" class="form-select">
+                    <option value="instagram">Instagram</option>
+                    <option value="linkedin">LinkedIn</option>
+                </select>
+            </div>
+
+            <div class="form-section">
+                <label class="form-label">Tone</label>
+                <div class="tone-selector">
+                    <button class="tone-button" data-tone="professional" id="tone-professional">Professional</button>
+                    <button class="tone-button" data-tone="casual" id="tone-casual">Casual</button>
+                    <button class="tone-button" data-tone="creative" id="tone-creative">Creative</button>
+                </div>
+            </div>
+
+            <div class="form-section">
+                <button id="generate-btn" class="generate-button">Generate Template</button>
+            </div>
+
+            <div id="status-message" class="status-message" style="display: none;"></div>
+        </div>
+    </div>
+
+    <script src="document.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
