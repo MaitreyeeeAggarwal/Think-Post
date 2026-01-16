@@ -3,10 +3,15 @@
  * Think Post Backend API
  */
 
+// Load environment variables from .env file
+import dotenv from "dotenv";
+dotenv.config();
+
 import express, { Express } from "express";
 import { corsMiddleware } from "./middleware/cors.middleware";
 import { errorMiddleware } from "./middleware/error.middleware";
 import aiRoutes from "./routes/ai.routes";
+import { aiController } from "./controllers/ai.controller";
 
 const app: Express = express();
 const PORT = process.env.PORT || 3001;
@@ -28,6 +33,11 @@ app.get("/health", (req, res) => {
 // API Routes
 app.use("/api", aiRoutes);
 
+// Simple /generate endpoint at root level (for compatibility)
+app.post("/api/generate-template", (req, res) => {
+    console.log("Route hit!");
+    res.json({ message: "Backend connected" });
+  });
 // 404 handler
 app.use((req, res) => {
     res.status(404).json({
@@ -51,7 +61,8 @@ if (require.main === module) {
     app.listen(PORT, () => {
         console.log(`🚀 Think Post Backend Server running on port ${PORT}`);
         console.log(`📡 Health check: http://localhost:${PORT}/health`);
-        console.log(`🎨 API endpoint: http://localhost:${PORT}/api/generate-template`);
+        console.log(`🎨 Simple endpoint: http://localhost:${PORT}/generate`);
+        console.log(`🎨 Full API endpoint: http://localhost:${PORT}/api/generate-template`);
         console.log(`🔑 Gemini API key: ${process.env.GEMINI_API_KEY ? "✓ Configured" : "✗ Missing"}`);
     });
 }

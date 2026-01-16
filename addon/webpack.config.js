@@ -4,15 +4,12 @@ const CopyWebpackPlugin = require("copy-webpack-plugin");
 
 const isEnvProduction = process.env.NODE_ENV === "production";
 
-const uiPath = path.resolve(__dirname, "./src/ui");
-const sandboxPath = path.resolve(__dirname, "./src/sandbox");
-
 module.exports = {
     mode: isEnvProduction ? "production" : "development",
     devtool: "source-map",
     entry: {
-        index: "./src/ui/index.tsx",
-        code: "./src/sandbox/code.ts"
+        index: "./src/ui/index.jsx",
+        code: "./src/sandbox/code.js"
     },
     experiments: {
         outputModule: true
@@ -42,38 +39,24 @@ module.exports = {
     module: {
         rules: [
             {
-                test: /\.tsx?$/,
-                use: [
-                    {
-                        loader: "ts-loader",
-                        options: {
-                            configFile: path.resolve(uiPath, "tsconfig.json")
-                        }
-                    }
-                ],
-                include: uiPath,
-                exclude: /node_modules/
-            },
-            {
-                test: /\.tsx?$/,
-                use: [
-                    {
-                        loader: "ts-loader",
-                        options: {
-                            configFile: path.resolve(sandboxPath, "tsconfig.json")
-                        }
-                    }
-                ],
-                include: sandboxPath,
+                test: /\.(js|jsx|ts|tsx)$/,
+                use: ["babel-loader"],
                 exclude: /node_modules/
             },
             {
                 test: /(\.css)$/,
                 use: ["style-loader", "css-loader"]
+            },
+            {
+                test: /\.(png|jpe?g|gif|svg)$/i,
+                type: "asset/resource",
+                generator: {
+                    filename: "assets/images/[name][ext]"
+                }
             }
         ]
     },
     resolve: {
-        extensions: [".tsx", ".ts", ".js", ".css"]
+        extensions: [".tsx", ".ts", ".jsx", ".js", ".css"]
     }
 };

@@ -1,6 +1,6 @@
 {
-    "testId": "think-post-dev-test-id-2024",
-    "name": "Think Post",
+    "testId": "dfd234ba-ee62-4fa7-99f7-3bf6f4e55b73",
+    "name": "Addon",
     "version": "1.0.0",
     "manifestVersion": 2,
     "requirements": {
@@ -14,7 +14,7 @@
     "entryPoints": [
         {
             "type": "panel",
-            "id": "think-post-panel",
+            "id": "panel1",
             "main": "index.html",
             "documentSandbox": "code.js"
         }

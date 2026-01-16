@@ -6,7 +6,7 @@
 import { Request, Response, NextFunction } from "express";
 
 export function corsMiddleware(req: Request, res: Response, next: NextFunction): void {
-    // Allow localhost origins for development
+    // Allow localhost origins for development and Adobe Express
     const origin = req.headers.origin;
     const allowedOrigins = [
         "http://localhost:3000",
@@ -14,13 +14,14 @@ export function corsMiddleware(req: Request, res: Response, next: NextFunction):
         "http://localhost:8080",
         "https://express.adobe.com",
         "https://new.express.adobe.com",
+        "https://www.express.adobe.com",
     ];
 
     if (origin && allowedOrigins.includes(origin)) {
         res.setHeader("Access-Control-Allow-Origin", origin);
     } else if (process.env.NODE_ENV === "development") {
-        // In development, allow any localhost
-        if (origin?.includes("localhost")) {
+        // In development, allow any localhost or Adobe Express origins
+        if (origin?.includes("localhost") || origin?.includes("express.adobe.com")) {
             res.setHeader("Access-Control-Allow-Origin", origin);
         }
     }
