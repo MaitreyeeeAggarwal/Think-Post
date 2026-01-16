@@ -1,5 +1,7 @@
 import addOnSandboxSdk from "add-on-sdk-document-sandbox";
 import { editor } from "express-document-sdk";
+import { insertTemplateIntoCanvas } from "./utils/canvas-insertion";
+import { GeneratedTemplate } from "./types/template.types";
 
 const { runtime } = addOnSandboxSdk.instance;
 
@@ -57,7 +59,23 @@ function start() {
                 const insertionParent = editor.context.insertionParent;
                 insertionParent.children.append(rect);
             });
-        }
+        },
+
+        // Insert Think Post template into canvas
+        insertTemplate: async (template: GeneratedTemplate) => {
+            try {
+                // Use queueAsyncEdit for async operations
+                return await editor.queueAsyncEdit(async () => {
+                    return await insertTemplateIntoCanvas(template);
+                });
+            } catch (error: any) {
+                console.error("Error in insertTemplate:", error);
+                return {
+                    success: false,
+                    error: error.message || "Failed to insert template",
+                };
+            }
+        },
     });
 }
 

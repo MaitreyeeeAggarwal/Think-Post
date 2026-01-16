@@ -1,6 +1,6 @@
 {
-    "testId": "5bb9f5b1-df75-415d-ab65-33898455aaa0",
-    "name": "Shape Creator",
+    "testId": "think-post-dev-test-id-2024",
+    "name": "Think Post",
     "version": "1.0.0",
     "manifestVersion": 2,
     "requirements": {
@@ -14,7 +14,7 @@
     "entryPoints": [
         {
             "type": "panel",
-            "id": "panel1",
+            "id": "think-post-panel",
             "main": "index.html",
             "documentSandbox": "code.js"
         }
