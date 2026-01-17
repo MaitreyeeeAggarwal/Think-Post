@@ -1,0 +1,22 @@
+{
+    "testId": "dfd234ba-ee62-4fa7-99f7-3bf6f4e55b73",
+    "name": "Think Post",
+    "version": "1.0.0",
+    "manifestVersion": 2,
+    "requirements": {
+        "apps": [
+            {
+                "name": "Express",
+                "apiVersion": 1
+            }
+        ]
+    },
+    "entryPoints": [
+        {
+            "type": "panel",
+            "id": "panel1",
+            "main": "index.html",
+            "documentSandbox": "code.js"
+        }
+    ]
+}

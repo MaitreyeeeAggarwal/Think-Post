@@ -260,3 +260,62 @@ export async function generateCopy(
         throw error;
     }
 }
+
+export interface GenerateDesignRequest {
+    platform?: string;
+    tone?: string;
+    mode?: "generate" | "rethink";
+    title?: string;  // Content for template system
+    body?: string;   // Content for template system
+}
+
+/**
+ * Generate Design JSON (Stage 2 AI - Design Intelligence)
+ * Returns platform-aware design system tokens for canvas rendering
+ */
+export async function generateDesign(
+    request: GenerateDesignRequest
+): Promise<import("../types/app.types").DesignJSON> {
+    try {
+        const response = await fetch(`${API_BASE_URL}/generate-design`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(request),
+        });
+
+        // Handle non-JSON error responses
+        if (!response.ok) {
+            let errorMessage: string;
+            try {
+                const errorData: ApiError = await response.json();
+                errorMessage = errorData.message || errorData.error || "Unknown error";
+            } catch {
+                const errorText = await response.text();
+                errorMessage = errorText || `Server error: ${response.status}`;
+            }
+
+            throw new Error(errorMessage);
+        }
+
+        const data = await response.json();
+
+        // Validate response structure
+        if (!data.colors || !data.fonts || !data.layout) {
+            throw new Error("Invalid response from server: missing design fields");
+        }
+
+        return data;
+    } catch (error: any) {
+        // Handle network errors
+        if (error.name === "TypeError" && error.message.includes("fetch")) {
+            throw new Error(
+                "Cannot connect to backend server. Please ensure the server is running on port 3001."
+            );
+        }
+
+        // Re-throw with original message
+        throw error;
+    }
+}

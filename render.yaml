@@ -1,0 +1,27 @@
+# Render Blueprint Configuration
+# Deploy backend to Render with this configuration
+# https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: think-post-backend
+    env: node
+    region: oregon
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        fromService:
+          type: web
+          name: think-post-backend
+          property: port
+      - key: FRONTEND_URL
+        sync: false  # Set this in Render dashboard after deployment
+      - key: GEMINI_API_KEY
+        sync: false  # Set this in Render dashboard
+      - key: OPENAI_API_KEY
+        sync: false  # Optional: Set this in Render dashboard if using OpenAI

@@ -1,8 +1,17 @@
 const path = require("path");
+const webpack = require("webpack");
 const HtmlWebpackPlugin = require("html-webpack-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 
 const isEnvProduction = process.env.NODE_ENV === "production";
+
+// Environment variables to inject at build time
+// These can be set via Vercel environment variables or .env files
+const envVars = {
+    "process.env.VITE_API_URL": JSON.stringify(process.env.VITE_API_URL || "http://localhost:3001"),
+    "process.env.VITE_ADDON_URL": JSON.stringify(process.env.VITE_ADDON_URL || "http://localhost:8080"),
+    "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV || "development"),
+};
 
 module.exports = {
     mode: isEnvProduction ? "production" : "development",
@@ -27,13 +36,19 @@ module.exports = {
         "express-document-sdk": "express-document-sdk"
     },
     plugins: [
+        // Inject environment variables at build time
+        new webpack.DefinePlugin(envVars),
         new HtmlWebpackPlugin({
             template: "src/index.html",
             scriptLoading: "module",
             excludeChunks: ["code"]
         }),
         new CopyWebpackPlugin({
-            patterns: [{ from: "src/*.json", to: "[name][ext]" }]
+            patterns: [
+                { from: "src/*.json", to: "[name][ext]" },
+                // Copy UI assets from project root to dist
+                { from: "../ui-assets", to: "ui-assets", noErrorOnMissing: true }
+            ]
         })
     ],
     module: {

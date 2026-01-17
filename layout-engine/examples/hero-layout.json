@@ -1,0 +1,163 @@
+{
+  "layout_type": "hero",
+  "sections": [
+    {
+      "id": "hero-header",
+      "type": "hero",
+      "content": {
+        "text": "Transform Your Ideas into Beautiful Designs",
+        "placeholder": "Enter your hero headline"
+      },
+      "hierarchy_level": 1,
+      "layout": {
+        "position": {
+          "x": "center",
+          "y": "middle"
+        },
+        "width": {
+          "base": 70,
+          "max": 800
+        },
+        "order": 2
+      },
+      "styling": {
+        "background": "transparent",
+        "border_radius": 0,
+        "shadow": "none"
+      }
+    },
+    {
+      "id": "hero-subtitle",
+      "type": "content",
+      "content": {
+        "text": "Create stunning layouts with AI-powered design intelligence",
+        "placeholder": "Enter your subtitle"
+      },
+      "hierarchy_level": 2,
+      "layout": {
+        "position": {
+          "x": "center",
+          "y": "auto"
+        },
+        "width": {
+          "base": 60,
+          "max": 600
+        },
+        "order": 2
+      },
+      "styling": {
+        "background": "transparent",
+        "border_radius": 0,
+        "shadow": "none"
+      }
+    }
+  ],
+  "typography": {
+    "scale": {
+      "title": {
+        "font_size": 72,
+        "line_height": 1.2,
+        "letter_spacing": -1.5,
+        "weight": 700
+      },
+      "subtitle": {
+        "font_size": 24,
+        "line_height": 1.5,
+        "letter_spacing": 0,
+        "weight": 400
+      },
+      "body": {
+        "font_size": 18,
+        "line_height": 1.6,
+        "letter_spacing": 0.2,
+        "weight": 400
+      },
+      "caption": {
+        "font_size": 14,
+        "line_height": 1.4,
+        "letter_spacing": 0.5,
+        "weight": 400
+      }
+    },
+    "families": {
+      "primary": "sans-serif",
+      "secondary": "serif"
+    },
+    "hierarchy": {
+      "contrast_ratio": 2.5,
+      "size_ratio": 1.75,
+      "weight_distribution": "moderate"
+    }
+  },
+  "spacing": {
+    "unit": 8,
+    "scale": [0, 8, 16, 24, 32, 48, 64, 96, 128],
+    "sections": {
+      "padding": {
+        "vertical": 64,
+        "horizontal": 32
+      },
+      "gap": 32,
+      "margin": {
+        "top": 0,
+        "bottom": 0
+      }
+    },
+    "rhythm": {
+      "baseline_grid": 8,
+      "vertical_rhythm": true
+    }
+  },
+  "alignment": {
+    "horizontal": "center",
+    "vertical": "center",
+    "text": "center",
+    "optical": {
+      "enabled": true,
+      "adjustment": 2
+    }
+  },
+  "colors": {
+    "palette": {
+      "primary": "cool",
+      "secondary": "neutral",
+      "accent": "vibrant",
+      "neutral": "cool",
+      "background": "white",
+      "text": "dark"
+    },
+    "semantic": {
+      "success": "accent",
+      "warning": "accent",
+      "error": "accent",
+      "info": "primary"
+    },
+    "contrast": {
+      "minimum": 4.5,
+      "enhanced": false
+    }
+  },
+  "responsive": {
+    "breakpoints": {
+      "mobile": 375,
+      "tablet": 768,
+      "desktop": 1280,
+      "wide": 1920
+    },
+    "behavior": {
+      "layout_adaptation": "fluid",
+      "typography_scaling": "clamp",
+      "spacing_adjustment": "proportional"
+    },
+    "scaling": {
+      "font_scale_factor": 0.875,
+      "spacing_scale_factor": 0.75
+    }
+  },
+  "visual_hierarchy": {
+    "primary_focus": ["hero-header"],
+    "secondary_focus": ["hero-subtitle"],
+    "tertiary_focus": [],
+    "flow": "centered-radial"
+  }
+}

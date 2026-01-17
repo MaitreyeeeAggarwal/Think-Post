@@ -17,7 +17,8 @@ const { OpenAI } = require('openai');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const HOST = '127.0.0.1'; // Explicitly bind to localhost
+// For Render deployment, use 0.0.0.0; for local dev, use 127.0.0.1
+const HOST = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 
 // Initialize OpenAI client if API key is available
 let openai = null;
@@ -37,11 +38,46 @@ if (OPENAI_API_KEY && OPENAI_API_KEY.trim() !== '') {
     console.log('   Using deterministic fallback for text generation');
 }
 
-// Middleware - Enable CORS for all origins
+// Middleware - Enable CORS with configurable origins
+// Supports localhost development and production frontend URLs
+const allowedOrigins = [
+    'http://localhost:5173', // Vite dev server
+    'http://localhost:3000', // Common React dev port
+    'http://localhost:8080', // Alternative dev port
+    'https://express.adobe.com',
+    'https://new.express.adobe.com',
+    'https://www.express.adobe.com',
+];
+
+// Add production frontend URL from environment if set
+if (process.env.FRONTEND_URL) {
+    allowedOrigins.push(process.env.FRONTEND_URL);
+    // Also support www variant
+    if (!process.env.FRONTEND_URL.includes('www.')) {
+        allowedOrigins.push(process.env.FRONTEND_URL.replace('https://', 'https://www.'));
+    }
+}
+
 app.use(cors({
-    origin: '*',
+    origin: function (origin, callback) {
+        // Allow requests with no origin (like mobile apps or curl requests)
+        if (!origin) return callback(null, true);
+        
+        if (allowedOrigins.indexOf(origin) !== -1 || process.env.NODE_ENV !== 'production') {
+            // In development, allow localhost origins
+            if (process.env.NODE_ENV !== 'production' && origin.includes('localhost')) {
+                return callback(null, true);
+            }
+            // In production, only allow whitelisted origins
+            if (allowedOrigins.indexOf(origin) !== -1) {
+                return callback(null, true);
+            }
+        }
+        callback(new Error('Not allowed by CORS'));
+    },
     methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    credentials: true
 }));
 
 // Parse JSON bodies
@@ -915,6 +951,447 @@ app.post('/generate-copy', async (req, res) => {
     }
 });
 
+/**
+ * Generate Design JSON for canvas rendering
+ * Stage 2 AI - Design Intelligence (platform-aware design system)
+ */
+const { generateTemplateJSON } = require('./template-system');
+
+async function generateDesignJSON(platform, tone, mode, titleContent, bodyContent) {
+    // Use the strict template system for guaranteed visual completeness
+    console.log(`🎨 Generating template for: platform=${platform}, tone=${tone}, title="${titleContent?.substring(0, 30)}...", body="${bodyContent?.substring(0, 30)}..."`);
+    const templateJSON = generateTemplateJSON(platform, tone, titleContent, bodyContent);
+    console.log(`✅ Template JSON generated:`, {
+        canvasSize: `${templateJSON.canvas.width}×${templateJSON.canvas.height}`,
+        background: templateJSON.canvas.background.type === 'gradient' 
+            ? `gradient(${templateJSON.canvas.background.colors.join(', ')})` 
+            : templateJSON.canvas.background.color,
+        elementsCount: templateJSON.elements.length,
+        hasTitle: !!templateJSON.text.title,
+        hasBody: !!templateJSON.text.body
+    });
+    
+    // Convert template JSON format to DesignJSON format expected by frontend
+    const converted = {
+        platform: platform,
+        theme: `${platform}-${tone}`,
+        colors: {
+            background: templateJSON.canvas.background.type === 'gradient' 
+                ? templateJSON.canvas.background.colors[0] 
+                : templateJSON.canvas.background.color,
+            heading: templateJSON.text.title.color,
+            body: templateJSON.text.body.color,
+            accent: getAccentFromElements(templateJSON.elements) || '#6366F1'
+        },
+        fonts: {
+            heading: {
+                family: templateJSON.text.title.font,
+                size: templateJSON.text.title.size,
+                weight: mapWeight(templateJSON.text.title.weight)
+            },
+            subheading: {
+                family: templateJSON.text.title.font,
+                size: Math.round(templateJSON.text.title.size * 0.65),
+                weight: 'medium'
+            },
+            body: {
+                family: templateJSON.text.body.font,
+                size: templateJSON.text.body.size,
+                weight: mapWeight(templateJSON.text.body.weight)
+            },
+            footer: {
+                family: templateJSON.text.body.font,
+                size: Math.round(templateJSON.text.body.size * 0.75),
+                weight: 'regular'
+            }
+        },
+        layout: {
+            padding: 80,
+            gap: 32,
+            alignment: 'left',
+            card: {
+                enabled: true,
+                radius: 24,
+                opacity: 1.0
+            }
+        },
+        elements: {
+            divider: templateJSON.elements.some(e => e.role === 'accent' && e.height <= 4),
+            accentShape: templateJSON.elements.some(e => e.role === 'frame') ? 'rounded-rectangle' : 'none'
+        },
+        visual_requirements: {
+            minimum_components: 3,
+            must_include_one_of: ['card'],
+            must_include_one_of_secondary: ['divider']
+        },
+        hierarchy_enforcement: {
+            primary_element: 'heading',
+            secondary_element: 'body',
+            primary_width_percent: 65,
+            secondary_opacity: 0.85
+        },
+        // NEW: Include full template JSON for sandbox rendering
+        templateJSON: templateJSON
+    };
+    
+    console.log(`✅ Design JSON converted with templateJSON:`, {
+        hasTemplateJSON: !!converted.templateJSON,
+        templateJSONKeys: converted.templateJSON ? Object.keys(converted.templateJSON) : []
+    });
+    
+    return converted;
+}
+
+function getAccentFromElements(elements) {
+    const accentElement = elements.find(e => e.role === 'accent' || e.role === 'frame');
+    return accentElement ? accentElement.color : null;
+}
+
+function mapWeight(weight) {
+    const mapping = {
+        'black': 'bold',
+        'bold': 'bold',
+        'semibold': 'medium',
+        'medium': 'medium',
+        'regular': 'regular'
+    };
+    return mapping[weight] || 'regular';
+}
+
+// Fallback design generation (uses template system)
+function generateDesignFallback(platform, tone) {
+    // Use template system for deterministic fallback
+    const { generateTemplateJSON } = require('./template-system');
+    const templateJSON = generateTemplateJSON(platform, tone, '{{TITLE}}', '{{BODY}}');
+    
+    // Convert to DesignJSON format
+    return {
+        platform: platform,
+        theme: `${platform}-${tone}`,
+        colors: {
+            background: templateJSON.canvas.background.type === 'gradient' 
+                ? templateJSON.canvas.background.colors[0] 
+                : templateJSON.canvas.background.color,
+            heading: templateJSON.text.title.color,
+            body: templateJSON.text.body.color,
+            accent: templateJSON.elements[0]?.color || '#6366F1'
+        },
+        fonts: {
+            heading: { family: templateJSON.text.title.font, size: templateJSON.text.title.size, weight: 'bold' },
+            subheading: { family: templateJSON.text.title.font, size: Math.round(templateJSON.text.title.size * 0.65), weight: 'medium' },
+            body: { family: templateJSON.text.body.font, size: templateJSON.text.body.size, weight: 'regular' },
+            footer: { family: templateJSON.text.body.font, size: Math.round(templateJSON.text.body.size * 0.75), weight: 'regular' }
+        },
+        layout: { padding: 80, gap: 32, alignment: 'left', card: { enabled: true, radius: 24, opacity: 1.0 } },
+        elements: { divider: true, accentShape: 'rounded-rectangle' },
+        visual_requirements: { minimum_components: 3, must_include_one_of: ['card'], must_include_one_of_secondary: ['divider'] },
+        hierarchy_enforcement: { primary_element: 'heading', secondary_element: 'body', primary_width_percent: 65, secondary_opacity: 0.85 },
+        templateJSON: templateJSON
+    };
+}
+
+/**
+ * Aesthetic Scoring System
+ * Evaluates design quality based on professional design criteria
+ * Returns score from 0-10 (minimum 8 required for passing)
+ */
+function scoreDesignAesthetics(design) {
+    if (!design) {
+        return {
+            score: 0,
+            maxScore: 10,
+            passed: false,
+            details: ['❌ Invalid design object']
+        };
+    }
+
+    let score = 0;
+    const details = [];
+
+    // 1. Has Container (card/panel exists) - 2 points
+    const hasContainer = design.layout?.card?.enabled === true;
+    if (hasContainer) {
+        score += 2;
+        details.push('✅ Container (card enabled)');
+    } else {
+        details.push('❌ No container');
+    }
+
+    // 2. Has Contrast Block (accent shape or background panel) - 2 points
+    const hasAccentShape = design.elements?.accentShape && design.elements.accentShape !== 'none';
+    const hasContrastBackground = design.colors?.background && 
+        design.colors.background !== '#FFFFFF' && 
+        design.colors.background !== '#FFF' && 
+        design.colors.background.toLowerCase() !== 'white';
+    const hasContrastBlock = hasAccentShape || hasContrastBackground;
+    if (hasContrastBlock) {
+        score += 2;
+        details.push(`✅ Contrast block (${hasAccentShape ? 'accent shape' : 'contrast background'})`);
+    } else {
+        details.push('❌ No contrast block');
+    }
+
+    // 3. Has Divider or Accent - 2 points
+    const hasDivider = design.elements?.divider === true;
+    const hasDividerOrAccent = hasDivider || hasAccentShape;
+    if (hasDividerOrAccent) {
+        score += 2;
+        details.push(`✅ Divider or accent (${hasDivider ? 'divider' : 'accent shape'})`);
+    } else {
+        details.push('❌ No divider or accent');
+    }
+
+    // 4. Uses Whitespace Well (good spacing/padding) - 2 points
+    const padding = design.layout?.padding || 0;
+    const gap = design.layout?.gap || 0;
+    const usesWhitespaceWell = padding >= 48 && gap >= 20;
+    if (usesWhitespaceWell) {
+        score += 2;
+        details.push(`✅ Good whitespace (padding: ${padding}px, gap: ${gap}px)`);
+    } else {
+        details.push(`❌ Poor whitespace (padding: ${padding}px, gap: ${gap}px)`);
+    }
+
+    // 5. Clear Hierarchy (hierarchy enforcement applied) - 2 points
+    const hierarchy = design.hierarchy_enforcement;
+    const hasPrimaryElement = hierarchy?.primary_element && 
+        (hierarchy.primary_element === 'heading' || hierarchy.primary_element === 'headline');
+    const hasSecondaryElement = hierarchy?.secondary_element && 
+        hierarchy.secondary_element === 'body';
+    const hasWidthPercent = hierarchy?.primary_width_percent && 
+        hierarchy.primary_width_percent >= 60 && hierarchy.primary_width_percent <= 80;
+    const hasSecondaryOpacity = hierarchy?.secondary_opacity && 
+        hierarchy.secondary_opacity >= 0.7 && hierarchy.secondary_opacity <= 0.95;
+    const clearHierarchy = hasPrimaryElement && hasSecondaryElement && 
+        (hasWidthPercent || hasSecondaryOpacity);
+    if (clearHierarchy) {
+        score += 2;
+        details.push(`✅ Clear hierarchy (primary: ${hierarchy.primary_element}, secondary: ${hierarchy.secondary_element})`);
+    } else {
+        details.push('❌ Weak hierarchy');
+    }
+
+    return {
+        score,
+        maxScore: 10,
+        passed: score >= 8,
+        details
+    };
+}
+
+/**
+ * Fallback design generation (deterministic)
+ */
+function generateDesignFallback(platform, tone) {
+    const platformConfigs = {
+        instagram: {
+            headingSize: 84,
+            subheadingSize: 48,
+            bodySize: 36,
+            footerSize: 24,
+            padding: 64,
+            gap: 32,
+            alignment: 'center',
+            cardEnabled: true
+        },
+        linkedin: {
+            headingSize: 56,
+            subheadingSize: 36,
+            bodySize: 28,
+            footerSize: 20,
+            padding: 80,
+            gap: 28,
+            alignment: 'left',
+            cardEnabled: true
+        },
+        twitter: {
+            headingSize: 64,
+            subheadingSize: 40,
+            bodySize: 30,
+            footerSize: 22,
+            padding: 56,
+            gap: 24,
+            alignment: 'center',
+            cardEnabled: true
+        },
+        facebook: {
+            headingSize: 68,
+            subheadingSize: 42,
+            bodySize: 32,
+            footerSize: 24,
+            padding: 72,
+            gap: 28,
+            alignment: 'center',
+            cardEnabled: true
+        },
+        general: {
+            headingSize: 72,
+            subheadingSize: 42,
+            bodySize: 32,
+            footerSize: 22,
+            padding: 64,
+            gap: 24,
+            alignment: 'center',
+            cardEnabled: true
+        }
+    };
+
+    const config = platformConfigs[platform] || platformConfigs.general;
+    const toneColors = {
+        professional: { bg: '#FFFFFF', heading: '#1A1A1A', body: '#4A4A4A', accent: '#0066CC' },
+        business: { bg: '#F5F5F5', heading: '#1A1A1A', body: '#4A4A4A', accent: '#0066CC' },
+        friendly: { bg: '#FFF9F0', heading: '#2D1810', body: '#5A4A3A', accent: '#FF6B35' },
+        casual: { bg: '#FAFAFA', heading: '#1A1A1A', body: '#4A4A4A', accent: '#00B4D8' },
+        energetic: { bg: '#1A1A2E', heading: '#FFFFFF', body: '#E0E0E0', accent: '#FF6B9D' },
+        bold: { bg: '#0A0A0A', heading: '#FFFFFF', body: '#CCCCCC', accent: '#FF3366' },
+        calm: { bg: '#F0F8FF', heading: '#2C3E50', body: '#5D6D7E', accent: '#3498DB' },
+        elegant: { bg: '#FEFEFE', heading: '#1A1A1A', body: '#555555', accent: '#8B7355' }
+    };
+
+    const colors = toneColors[tone] || toneColors.professional;
+
+    return {
+        platform,
+        theme: `${platform}-${tone}`,
+        colors,
+        fonts: {
+            heading: { family: 'Poppins', size: config.headingSize, weight: 'bold' },
+            subheading: { family: 'Poppins', size: config.subheadingSize, weight: 'medium' },
+            body: { family: 'Inter', size: config.bodySize, weight: 'regular' },
+            footer: { family: 'Inter', size: config.footerSize, weight: 'medium' }
+        },
+        layout: {
+            padding: config.padding,
+            gap: config.gap,
+            alignment: config.alignment,
+            card: {
+                enabled: config.cardEnabled,
+                radius: 32,
+                opacity: 0.92
+            }
+        },
+        elements: {
+            divider: true,
+            accentShape: 'rounded-rectangle'
+        },
+        visual_requirements: {
+            minimum_components: 3,
+            must_include_one_of: ['card'],
+            must_include_one_of_secondary: ['divider']
+        },
+        hierarchy_enforcement: {
+            primary_element: 'heading',
+            secondary_element: 'body',
+            primary_width_percent: 65,
+            secondary_opacity: 0.85
+        }
+    };
+}
+
+// POST /generate-design endpoint - Design AI (Stage 2)
+// Now uses template system: generates visual templates with explicit styling
+app.post('/generate-design', async (req, res) => {
+    try {
+        const { platform, tone, mode, title, body } = req.body;
+
+        const validatedPlatform = platform || 'general';
+        const validatedTone = tone || 'professional';
+        const validatedMode = (mode === 'rethink' || mode === 'generate') ? mode : 'generate';
+
+        console.log(`[${new Date().toISOString()}] Processing /generate-design request:`);
+        console.log(`  Platform: ${validatedPlatform}, Tone: ${validatedTone}, Mode: ${validatedMode}`);
+
+        const startTime = Date.now();
+        const maxRetries = 3; // Maximum regeneration attempts
+        let design = null;
+        let scoringResult = null;
+        let attempts = 0;
+
+        // Generate design with aesthetic scoring and retry logic
+        while (attempts < maxRetries) {
+            attempts++;
+            design = await generateDesignJSON(validatedPlatform, validatedTone, validatedMode, title, body);
+            scoringResult = scoreDesignAesthetics(design);
+
+            console.log(`  📊 Aesthetic Score (attempt ${attempts}/${maxRetries}): ${scoringResult.score}/10`);
+            scoringResult.details.forEach(detail => console.log(`    ${detail}`));
+
+            // VALIDATION: Check visual completeness
+            const hasVisibleBackground = design.colors.background !== '#FFFFFF' && 
+                                       design.colors.background !== '#FFF' &&
+                                       design.colors.background.toLowerCase() !== 'white' &&
+                                       design.colors.background.toLowerCase() !== 'transparent';
+            const hasExplicitFonts = design.fonts.heading.family !== 'inherit' && 
+                                    design.fonts.heading.family !== 'default' &&
+                                    design.fonts.heading.family !== 'sans-serif' &&
+                                    design.fonts.body.family !== 'inherit' &&
+                                    design.fonts.body.family !== 'default' &&
+                                    design.fonts.body.family !== 'sans-serif';
+            const hasExplicitColors = design.colors.heading !== 'inherit' && 
+                                     design.colors.heading !== 'default' &&
+                                     design.colors.body !== 'inherit' && 
+                                     design.colors.body !== 'default';
+            const hasDecorativeElements = (design.elements.divider ? 1 : 0) + 
+                                        (design.elements.accentShape !== 'none' ? 1 : 0) >= 2;
+            
+            const isVisuallyComplete = hasVisibleBackground && hasExplicitFonts && 
+                                      hasExplicitColors && hasDecorativeElements && scoringResult.passed;
+
+            // If design is complete and passes scoring, accept it
+            if (isVisuallyComplete) {
+                console.log(`  ✅ Design is visually complete and passed scoring (${scoringResult.score}/10)`);
+                break;
+            }
+
+            // If design is incomplete or score < 8, regenerate
+            if (attempts < maxRetries) {
+                const issues = [];
+                if (!hasVisibleBackground) issues.push('background not visible');
+                if (!hasExplicitFonts) issues.push('fonts not explicit');
+                if (!hasExplicitColors) issues.push('colors not explicit');
+                if (!hasDecorativeElements) issues.push('decorative elements missing');
+                if (!scoringResult.passed) issues.push(`score ${scoringResult.score}/10 < 8`);
+                
+                console.log(`  ⚠️  Design incomplete or failed validation (${issues.join(', ')}), regenerating...`);
+                await new Promise(resolve => setTimeout(resolve, 200));
+            } else {
+                console.log(`  ⚠️  Design after ${attempts} attempts - using best result (some validation issues may persist)`);
+            }
+        }
+
+        const processingTime = Date.now() - startTime;
+
+        // Include scoring metadata in response
+        const response = {
+            ...design,
+            _metadata: {
+                aesthetic_score: scoringResult.score,
+                aesthetic_max_score: scoringResult.maxScore,
+                aesthetic_passed: scoringResult.passed,
+                attempts: attempts,
+                processing_time_ms: processingTime
+            }
+        };
+
+        console.log(`  ✅ Generated design (${processingTime}ms, ${attempts} attempt(s))`);
+        console.log(`  📦 Response includes templateJSON:`, !!response.templateJSON);
+        if (response.templateJSON) {
+            console.log(`  📐 Template canvas: ${response.templateJSON.canvas.width}×${response.templateJSON.canvas.height}px`);
+            console.log(`  🎨 Template background: ${response.templateJSON.canvas.background.type === 'gradient' ? 'gradient' : response.templateJSON.canvas.background.color}`);
+            console.log(`  📦 Template elements: ${response.templateJSON.elements.length}`);
+        }
+
+        res.status(200).json(response);
+
+    } catch (error) {
+        console.error(`[${new Date().toISOString()}] Error in /generate-design:`, error);
+        res.status(500).json({
+            error: 'Internal server error',
+            message: error.message || 'Failed to generate design'
+        });
+    }
+});
+
 // POST /api/generate-template endpoint - Full API endpoint with template structure
 app.post('/api/generate-template', async (req, res) => {
     try {
@@ -1022,12 +1499,28 @@ app.post('/api/generate-template', async (req, res) => {
     }
 });
 
+// Simple /api/process endpoint (as required for deployment setup)
+app.post('/api/process', async (req, res) => {
+    try {
+        res.status(200).json({
+            success: true,
+            message: 'Processing complete',
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        res.status(500).json({
+            error: 'Internal server error',
+            message: error.message
+        });
+    }
+});
+
 // 404 handler
 app.use((req, res) => {
     res.status(404).json({
         error: 'Not found',
         message: `Route ${req.method} ${req.path} not found`,
-        availableEndpoints: ['/health', '/generate', '/generate-copy', '/api/generate-template']
+        availableEndpoints: ['/health', '/generate', '/generate-copy', '/generate-design', '/api/generate-template', '/api/process']
     });
 });
 
@@ -1049,6 +1542,7 @@ const server = app.listen(PORT, HOST, () => {
     console.log(`🏥 Health check: http://localhost:${PORT}/health`);
     console.log(`🎨 Generate endpoint: http://localhost:${PORT}/generate`);
     console.log(`📝 Generate copy endpoint: http://localhost:${PORT}/generate-copy`);
+    console.log(`🎨 Generate design endpoint: http://localhost:${PORT}/generate-design`);
     console.log(`🎨 Full API endpoint: http://localhost:${PORT}/api/generate-template`);
     console.log(`🤖 OpenAI: ${openai ? '✅ Available' : '⚠️  Not configured (using fallback)'}`);
     if (!openai) {

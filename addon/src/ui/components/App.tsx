@@ -2,17 +2,10 @@ import React, { useState } from "react";
 import { Button } from "@swc-react/button";
 import { Theme } from "@swc-react/theme";
 import { AddOnSDKAPI } from "https://new.express.adobe.com/static/add-on-sdk/sdk.js";
-import { generateTemplate, GenerateTemplateRequest, generateCopy, GenerateCopyRequest } from "../services/api.service";
-import { GeneratedTemplate, TemplateMetadata } from "../types/app.types";
+import { generateTemplate, GenerateTemplateRequest, generateCopy, GenerateCopyRequest, generateDesign, GenerateDesignRequest } from "../services/api.service";
+import { GeneratedTemplate, TemplateMetadata, DesignJSON } from "../types/app.types";
+import logoImage from "../assets/images/logo.svg";
 import "./App.css";
-
-// Import logo - fallback to empty string if file doesn't exist
-let logoImage: string;
-try {
-    logoImage = require("../assets/images/logo.png");
-} catch {
-    logoImage = "";
-}
 
 interface AppProps {
     addOnUISdk: AddOnSDKAPI;
@@ -60,6 +53,7 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
     const [error, setError] = useState<string | null>(null);
     const [template, setTemplate] = useState<GeneratedTemplate | null>(null);
     const [metadata, setMetadata] = useState<TemplateMetadata | null>(null);
+    const [design, setDesign] = useState<DesignJSON | null>(null); // Stage 2: Design JSON
     const [previewText, setPreviewText] = useState<string>("");
 
     const formatPreviewText = (template: GeneratedTemplate): string => {
@@ -82,30 +76,44 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
         setPreviewText("");
 
         try {
-            const request: GenerateTemplateRequest = {
+            // Stage 1: Generate Content (Content AI)
+            const contentRequest: GenerateTemplateRequest = {
                 rawText: input.trim(),
                 platform: selectedPlatform,
                 tone: selectedStyle,
                 contentType: "general",
-                mode: "generate", // Explicitly set generate mode
+                mode: "generate",
             };
 
-            const response = await generateTemplate(request, "generate");
+            const contentResponse = await generateTemplate(contentRequest, "generate");
             
-            setTemplate(response.template);
-            setMetadata(response.metadata);
-            setPreviewText(formatPreviewText(response.template));
+            // Stage 2: Generate Design (Design AI)
+            // Pass content to design endpoint so template system can use it
+            const designRequest: GenerateDesignRequest = {
+                platform: selectedPlatform,
+                tone: selectedStyle,
+                mode: "generate",
+                title: contentResponse.template.content.heading,
+                body: contentResponse.template.content.body || contentResponse.template.content.subheading
+            };
+
+            const designJSON = await generateDesign(designRequest);
             
-            console.log("Generated template:", response.template);
-            console.log("Processing time:", response.metadata.processingTimeMs, "ms");
-            if (response.metadata.source) {
-                console.log("Source:", response.metadata.source);
-            }
+            // Store both content and design
+            setTemplate(contentResponse.template);
+            setDesign(designJSON);
+            setMetadata(contentResponse.metadata);
+            setPreviewText(formatPreviewText(contentResponse.template));
+            
+            console.log("✅ Generated content:", contentResponse.template.content);
+            console.log("✅ Generated design:", designJSON);
+            console.log("Processing time:", contentResponse.metadata.processingTimeMs, "ms");
             
         } catch (err: any) {
             console.error("Generate template failed:", err);
             setError(err.message || "Failed to generate content. Please try again.");
             setTemplate(null);
+            setDesign(null);
             setMetadata(null);
             setPreviewText("");
         } finally {
@@ -124,52 +132,28 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
         // Keep preview text visible during rethink
 
         try {
-            // First, generate new copy variation for placeholders
-            const copyRequest: GenerateCopyRequest = {
-                rawText: input.trim(),
-                platform: selectedPlatform,
-                style: selectedStyle,
-                tone: selectedStyle,
-                mode: "rethink", // Rethink mode for variation
-            };
-
-            const copyResponse = await generateCopy(copyRequest);
-            console.log("Rethought copy for placeholders:", copyResponse);
-
-            // Replace placeholders in canvas if sandbox proxy is available
-            if (sandboxProxy) {
-                try {
-                    const replaceResult = await sandboxProxy.replacePlaceholderText(copyResponse);
-                    if (replaceResult.success) {
-                        console.log(`Replaced ${replaceResult.replacedCount} placeholder text elements with rethink variation`);
-                    } else {
-                        console.warn("Placeholder replacement:", replaceResult.error);
-                    }
-                } catch (replaceError: any) {
-                    console.warn("Failed to replace placeholders:", replaceError.message);
-                }
+            // Keep existing content, regenerate ONLY Design JSON (Stage 2)
+            if (!template) {
+                throw new Error("No existing content to rethink. Please generate first.");
             }
 
-            // Also generate full template variation for preview
-            const request: GenerateTemplateRequest = {
-                rawText: input.trim(),
+            // Stage 2 ONLY: Regenerate Design JSON with new variation
+            // Pass existing content to design endpoint so template system can use it
+            const designRequest: GenerateDesignRequest = {
                 platform: selectedPlatform,
                 tone: selectedStyle,
-                contentType: "general",
-                mode: "rethink",
+                mode: "rethink", // Rethink mode for design variation
+                title: template.content.heading,
+                body: template.content.body || template.content.subheading
             };
 
-            const response = await generateTemplate(request, "rethink");
+            const newDesign = await generateDesign(designRequest);
             
-            setTemplate(response.template);
-            setMetadata(response.metadata);
-            setPreviewText(formatPreviewText(response.template));
+            // Keep content, update only design
+            setDesign(newDesign);
             
-            console.log("Rethought template:", response.template);
-            console.log("Processing time:", response.metadata.processingTimeMs, "ms");
-            if (response.metadata.source) {
-                console.log("Source:", response.metadata.source);
-            }
+            console.log("✅ Rethought design (content unchanged):", newDesign);
+            console.log("💡 Click 'Insert into Canvas' to see the new design applied");
             
         } catch (err: any) {
             console.error("Rethink failed:", err);
@@ -213,8 +197,8 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
     };
 
     const handleInsertToCanvas = async () => {
-        if (!template || !sandboxProxy) {
-            setError("Template or sandbox proxy not available");
+        if (!template || !design || !sandboxProxy) {
+            setError("Template, design, or sandbox proxy not available");
             return;
         }
 
@@ -222,16 +206,20 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
         setError(null);
 
         try {
-            const result = await sandboxProxy.insertTemplate(template);
+            // Use renderTemplate with both content and design
+            const result = await sandboxProxy.renderTemplate({
+                content: template.content,
+                design: design
+            });
             
             if (result.success) {
-                console.log(`Successfully inserted ${result.insertedElements} elements into canvas`);
+                console.log(`✅ Successfully rendered ${result.insertedElements} elements into canvas`);
             } else {
-                throw new Error(result.error || "Failed to insert template");
+                throw new Error(result.error || "Failed to render template");
             }
         } catch (err: any) {
-            console.error("Insert template failed:", err);
-            setError(err.message || "Failed to insert template into canvas. Please try again.");
+            console.error("Render template failed:", err);
+            setError(err.message || "Failed to render template into canvas. Please try again.");
         } finally {
             setInserting(false);
         }
@@ -241,56 +229,26 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
         <Theme system="express" scale="medium" color="dark">
             <div className="think-post-container">
                 {/* Background pattern overlay */}
+                {/* ASSET USAGE: All decorative UI backgrounds come from /ui-assets/background (or imported from assets/images) */}
                 <div className="background-pattern"></div>
-                
-                {/* Decorative robotic hand on left */}
-                <div className="decorative-hand left-hand">
-                    <svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M30,20 L50,30 L60,50 L55,70 L45,85 L35,80 L25,60 L20,40 Z" fill="url(#handGradient)" opacity="0.6"/>
-                        <defs>
-                            <linearGradient id="handGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stopColor="#9B59B6" />
-                                <stop offset="100%" stopColor="#3498DB" />
-                            </linearGradient>
-                        </defs>
-                    </svg>
-                </div>
 
-                {/* Decorative robotic hand on right */}
-                <div className="decorative-hand right-hand">
-                    <svg viewBox="0 0 100 150" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M70,20 L50,30 L40,50 L45,70 L55,85 L65,80 L75,60 L80,40 Z" fill="url(#handGradient2)" opacity="0.6"/>
-                        <defs>
-                            <linearGradient id="handGradient2" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stopColor="#E91E63" />
-                                <stop offset="100%" stopColor="#9B59B6" />
-                            </linearGradient>
-                        </defs>
-                    </svg>
-                </div>
-
-                {/* Header */}
+                {/* Header - Branded Logo + Text Wordmark */}
+                {/* 
+                    ASSET USAGE RULES:
+                    - All logos come from /ui-assets/brand (or imported from assets/images)
+                    - All decorative UI backgrounds come from /ui-assets/background
+                    - No emojis
+                    - No placeholder icons
+                */}
                 <div className="header-section">
-                    <div className="logo-container">
-                        {logoImage ? (
-                            <img 
-                                src={logoImage} 
-                                alt="Think Post Logo" 
-                                className="app-logo"
-                            />
-                        ) : (
-                            <div className="logo-fallback">
-                                <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-                                    <polygon points="32,10 40,20 50,25 48,35 40,40 32,45 24,40 16,35 14,25 24,20" fill="#FF6B6B" opacity="0.9"/>
-                                    <polygon points="28,25 36,30 40,35 38,40 32,42 26,40 24,35 28,30" fill="#4ECDC4" opacity="0.9"/>
-                                    <polygon points="30,35 34,38 36,42 32,44 28,42 26,38" fill="#FFE66D" opacity="0.9"/>
-                                    <circle cx="45" cy="15" r="2" fill="#95E1D3" opacity="0.8"/>
-                                    <circle cx="50" cy="20" r="1.5" fill="#F38181" opacity="0.8"/>
-                                </svg>
-                            </div>
-                        )}
+                    <div className="branded-header">
+                        <img 
+                            src={logoImage} 
+                            alt="Think Post Logo" 
+                            className="brand-logo"
+                        />
+                        <h1 className="brand-wordmark-text">ThinkPost</h1>
                     </div>
-                    <h1 className="app-title">THINK POST</h1>
                 </div>
 
                 {/* YOUR CONTENT Section */}
@@ -360,7 +318,7 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
                 {/* Error Display */}
                 {error && (
                     <div className="error-message">
-                        <span className="error-icon">⚠️</span>
+                        <span className="error-icon"></span>
                         <span>{error}</span>
                     </div>
                 )}
@@ -374,17 +332,10 @@ const App: React.FC<AppProps> = ({ addOnUISdk, sandboxProxy }) => {
                     >
                         GENERATE
                     </button>
-                    <button
-                        className="action-button rethink-button"
-                        onClick={handleRethink}
-                        disabled={loading || !input.trim() || !previewText}
-                    >
-                        RETHINK
-                    </button>
                 </div>
 
-                {/* Insert to Canvas Button (hidden if no template or sandbox) */}
-                {template && sandboxProxy && (
+                {/* Insert to Canvas Button (hidden if no template, design, or sandbox) */}
+                {template && design && sandboxProxy && (
                     <div className="insert-section">
                         <button
                             className="insert-button"

@@ -1,0 +1,20 @@
+{
+  "name": "layout-engine",
+  "version": "1.0.0",
+  "description": "Rule-based layout engine: Design JSON → HTML/CSS",
+  "main": "src/renderer.js",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node test/renderer.test.js",
+    "example": "node examples/example.js"
+  },
+  "keywords": [
+    "layout",
+    "css",
+    "html",
+    "design",
+    "generator"
+  ],
+  "author": "",
+  "license": "MIT"
+}
